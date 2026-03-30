@@ -1,0 +1,79 @@
+@page "/"
+@inject IIouService IouService
+@inject IJobLogService JobLogService
+@inject IAttendanceService AttendanceService
+
+<PageTitle>Dashboard - Shanura Portal</PageTitle>
+
+<div class="welcome-banner">
+    <h2>Welcome back 👋</h2>
+    <p>Here's an overview of your operations at Shanura Cargo Services.</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon blue"><i class="fas fa-money-bill-wave"></i></div>
+        <div class="stat-info">
+            <div class="stat-label">IOU Requests</div>
+            <div class="stat-value">@_iouCount</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon amber"><i class="fas fa-clock"></i></div>
+        <div class="stat-info">
+            <div class="stat-label">Pending IOUs</div>
+            <div class="stat-value">@_iouPending</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon purple"><i class="fas fa-file-invoice"></i></div>
+        <div class="stat-info">
+            <div class="stat-label">Job Entries</div>
+            <div class="stat-value">@_jobCount</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green"><i class="fas fa-user-check"></i></div>
+        <div class="stat-info">
+            <div class="stat-label">Attendance Today</div>
+            <div class="stat-value">@_todayAttendance</div>
+        </div>
+    </div>
+</div>
+
+<h3 style="font-size:0.9rem; font-weight:600; color: var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:16px;">Quick Access</h3>
+
+<div class="modules-grid">
+    <a class="module-card" href="iou">
+        <div class="module-card-icon blue"><i class="fas fa-money-bill-wave"></i></div>
+        <h3>IOU / Petty Cash</h3>
+        <p>Manage employee loan and petty cash requests with full status tracking.</p>
+    </a>
+    <a class="module-card" href="jobs">
+        <div class="module-card-icon purple"><i class="fas fa-file-invoice"></i></div>
+        <h3>Job Register</h3>
+        <p>Digital replacement for the manual job logbook. Track all cargo shipments.</p>
+    </a>
+    <a class="module-card" href="attendance">
+        <div class="module-card-icon green"><i class="fas fa-user-clock"></i></div>
+        <h3>Attendance</h3>
+        <p>Daily employee check-in and check-out time tracking system.</p>
+    </a>
+</div>
+
+@code {
+    private int _iouCount, _iouPending, _jobCount, _todayAttendance;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ious = await IouService.GetAllAsync();
+        _iouCount = ious.Count;
+        _iouPending = ious.Count(x => x.Status == "Pending");
+
+        var jobs = await JobLogService.GetAllAsync();
+        _jobCount = jobs.Count;
+
+        var att = await AttendanceService.GetAllAsync();
+        _todayAttendance = att.Count(x => x.Date.Date == DateTime.Today);
+    }
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="ShanuraPortal.Web.styles.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <HeadOutlet />
+</head>
+
+<body>
+    <Routes @rendermode="InteractiveServer" />
+    <script src="_framework/blazor.web.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script>
+        // Check local storage for theme
+        let theme = localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+
+        window.toggleTheme = function() {
+            let currentStr = document.documentElement.getAttribute('data-theme');
+            let nextStr = currentStr === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', nextStr);
+            localStorage.setItem('theme', nextStr);
+            
+            // update button icon
+            let icon = document.querySelector('#themeToggleBtn i');
+            if (icon) {
+                icon.className = nextStr === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+            }
+        };
+
+        window.downloadFileFromStream = async (fileName, contentStreamReference) => {
+            const arrayBuffer = await contentStreamReference.arrayBuffer();
+            const blob = new Blob([arrayBuffer]);
+            const url = URL.createObjectURL(blob);
+            const anchorElement = document.createElement('a');
+            anchorElement.href = url;
+            anchorElement.download = fileName ?? '';
+            anchorElement.click();
+            anchorElement.remove();
+            URL.revokeObjectURL(url);
+        };
+
+        window.saveAsPdf = function (elementId, filename) {
+            var element = document.getElementById(elementId);
+            var opt = {
+                margin:       [0.3, 0.3, 0.3, 0.3],
+                filename:     filename,
+                image:        { type: 'jpeg', quality: 1.0 },
+                html2canvas:  { scale: 4, useCORS: true, letterRendering: true },
+                jsPDF:        { unit: 'in', format: 'A4', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+        };
+    </script>
+</body>
+
+</html>

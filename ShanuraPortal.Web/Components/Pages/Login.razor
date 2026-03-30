@@ -1,0 +1,61 @@
+@page "/login"
+@using ShanuraPortal.Web.Auth
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+<PageTitle>Admin Login - Shanura Portal</PageTitle>
+
+<div style="display:flex; align-items:center; justify-content:center; min-height:60vh;">
+    <div class="card" style="width:100%; max-width:400px; padding:32px;">
+        <div style="text-align:center; margin-bottom:24px;">
+            <i class="fas fa-shield-halved" style="font-size:3rem; color:var(--brand-primary); margin-bottom:16px;"></i>
+            <h2 style="font-size:1.5rem; font-weight:700;">Admin Login</h2>
+            <p style="color:var(--text-muted); font-size:0.9rem; margin-top:8px;">Sign in to access secure tools and deletion privileges.</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div style="background:rgba(239,68,68,0.1); color:#ef4444; padding:12px; border-radius:var(--radius-md); font-size:0.85rem; margin-bottom:20px; text-align:center;">
+                <i class="fas fa-triangle-exclamation"></i> @_errorMessage
+            </div>
+        }
+
+        <div class="form-group">
+            <label class="form-label">Password</label>
+            <input type="password" class="form-control" @bind="_password" @onkeyup="HandleKeyUp" placeholder="Enter admin password..." />
+        </div>
+
+        <button class="btn btn-primary" style="width:100%; justify-content:center; padding:12px; margin-top:12px;" @onclick="SubmitLogin">
+            <i class="fas fa-right-to-bracket"></i> Sign In
+        </button>
+    </div>
+</div>
+
+@code {
+    private string _password = "";
+    private string _errorMessage = "";
+
+    private async Task SubmitLogin()
+    {
+        _errorMessage = "";
+        var customProvider = (SimpleAuthStateProvider)AuthStateProvider;
+        var success = await customProvider.LoginAsync(_password);
+
+        if (success)
+        {
+            NavigationManager.NavigateTo("/");
+        }
+        else
+        {
+            _errorMessage = "Invalid password. Please try again.";
+        }
+    }
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SubmitLogin();
+        }
+    }
+}

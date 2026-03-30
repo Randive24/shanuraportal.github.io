@@ -1,0 +1,284 @@
+@page "/iou"
+@using ShanuraPortal.Core.Entities
+@inject IIouService IouService
+@inject ShanuraPortal.Web.Services.ExportService ExportService
+@inject IJSRuntime JS
+
+<PageTitle>IOU / Petty Cash - Shanura Portal</PageTitle>
+
+<div class="card">
+    <div class="card-header" style="flex-wrap:wrap;">
+        <div class="card-title">
+            <i class="fas fa-money-bill-wave"></i>
+            IOU / Petty Cash Requests
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="search-box" style="position:relative;">
+                <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted);"></i>
+                <input type="text" class="form-control" placeholder="Search..." @bind="_searchTerm" @bind:event="oninput" style="padding-left:36px; width:200px;" />
+            </div>
+            <button class="btn btn-secondary" title="Export Excel" @onclick="ExportExcel">
+                <i class="fas fa-file-excel" style="color:#10b981;"></i> Excel
+            </button>
+            <button class="btn btn-secondary" title="Print / PDF" @onclick="PrintPage">
+                <i class="fas fa-print" style="color:#6366f1;"></i> Print / PDF
+            </button>
+            <button class="btn btn-primary" @onclick="() => OpenForm(null)">
+                <i class="fas fa-plus"></i> New Request
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        @if (!FilteredItems.Any())
+        {
+            <div class="empty-state">
+                <i class="fas fa-search"></i>
+                <p>No records found matching your criteria.</p>
+            </div>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Id")'># @SortIndicator("Id")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("PettyCashNumber")'>Petty Cash No @SortIndicator("PettyCashNumber")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("EmployeeName")'>Employee @SortIndicator("EmployeeName")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Amount")'>Amount @SortIndicator("Amount")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Reason")'>Reason @SortIndicator("Reason")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("RequestedDate")'>Requested @SortIndicator("RequestedDate")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Status")'>Status @SortIndicator("Status")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("SettlementDate")'>Settled @SortIndicator("SettlementDate")</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredItems)
+                    {
+                        <tr>
+                            <td>@item.Id</td>
+                            <td>@(item.PettyCashNumber ?? "-")</td>
+                            <td>@item.EmployeeName</td>
+                            <td>Rs. @item.Amount.ToString("N2")</td>
+                            <td>@item.Reason</td>
+                            <td>@item.RequestedDate.ToString("dd MMM yyyy")</td>
+                            <td>
+                                <span class="badge @GetBadgeClass(item.Status)">
+                                    @item.Status
+                                </span>
+                            </td>
+                            <td>@(item.SettlementDate.HasValue ? item.SettlementDate.Value.ToString("dd MMM yyyy") : "-")</td>
+                            <td class="no-print">
+                                <div class="actions">
+                                    <button class="btn btn-secondary btn-sm btn-icon" title="Edit" @onclick="() => OpenForm(item)">
+                                        <i class="fas fa-pencil"></i>
+                                    </button>
+                                    <AuthorizeView>
+                                        <Authorized>
+                                            <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => ConfirmDelete(item)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </Authorized>
+                                    </AuthorizeView>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_showForm)
+{
+    <!-- Existing Form Modal implementation, unchanged functionally -->
+    <div class="modal-overlay" @onclick="CloseForm">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal-title">
+                <i class="fas fa-money-bill-wave" style="color:var(--brand-primary)"></i>
+                @(_editItem.Id == 0 ? "New IOU Request" : "Edit IOU Request")
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Petty Cash Number</label>
+                    <input class="form-control" @bind="_editItem.PettyCashNumber" placeholder="Legacy / Offline No." />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Employee Name</label>
+                    <input class="form-control" @bind="_editItem.EmployeeName" placeholder="Full name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Amount (Rs.)</label>
+                    <input class="form-control" type="number" step="0.01" @bind="_editItem.Amount" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Requested Date</label>
+                    <input class="form-control" type="date" @bind="_editItem.RequestedDate" />
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Reason</label>
+                    <input class="form-control" @bind="_editItem.Reason" placeholder="Purpose of IOU" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Status</label>
+                    <select class="form-select" @bind="_editItem.Status">
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Settled">Settled</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Settlement Date</label>
+                    <input class="form-control" type="date" @bind="_editItem.SettlementDate" />
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseForm">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveAsync">
+                    <i class="fas fa-check"></i> Save
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteItem != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteItem = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width:400px">
+            <div class="modal-title">
+                <i class="fas fa-triangle-exclamation" style="color:#ef4444"></i>
+                Confirm Delete
+            </div>
+            <p style="color:var(--text-secondary); font-size:0.9rem;">
+                Are you sure you want to delete the IOU request for <strong style="color:var(--text-primary)">@_deleteItem.EmployeeName</strong>? This action cannot be undone.
+            </p>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => _deleteItem = null">Cancel</button>
+                <button class="btn btn-danger" @onclick="DeleteAsync">
+                    <i class="fas fa-trash"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<IouRequest> _items = new();
+    private bool _showForm = false;
+    private IouRequest _editItem = new();
+    private IouRequest? _deleteItem = null;
+
+    // Search and Sort State
+    private string _searchTerm = "";
+    private string _sortColumn = "Id";
+    private bool _sortAscending = false;
+
+    private IEnumerable<IouRequest> FilteredItems
+    {
+        get
+        {
+            var query = _items.AsEnumerable();
+            
+            // Search
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.ToLower();
+                query = query.Where(x => 
+                    x.EmployeeName.ToLower().Contains(term) || 
+                    x.Reason.ToLower().Contains(term) ||
+                    x.Status.ToLower().Contains(term) ||
+                    x.Id.ToString().Contains(term)
+                );
+            }
+
+            // Sort
+            query = _sortColumn switch
+            {
+                "Id" => _sortAscending ? query.OrderBy(x => x.Id) : query.OrderByDescending(x => x.Id),
+                "PettyCashNumber" => _sortAscending ? query.OrderBy(x => x.PettyCashNumber) : query.OrderByDescending(x => x.PettyCashNumber),
+                "EmployeeName" => _sortAscending ? query.OrderBy(x => x.EmployeeName) : query.OrderByDescending(x => x.EmployeeName),
+                "Amount" => _sortAscending ? query.OrderBy(x => x.Amount) : query.OrderByDescending(x => x.Amount),
+                "Reason" => _sortAscending ? query.OrderBy(x => x.Reason) : query.OrderByDescending(x => x.Reason),
+                "RequestedDate" => _sortAscending ? query.OrderBy(x => x.RequestedDate) : query.OrderByDescending(x => x.RequestedDate),
+                "Status" => _sortAscending ? query.OrderBy(x => x.Status) : query.OrderByDescending(x => x.Status),
+                "SettlementDate" => _sortAscending ? query.OrderBy(x => x.SettlementDate) : query.OrderByDescending(x => x.SettlementDate),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync() => _items = await IouService.GetAllAsync();
+
+    private void Sort(string column)
+    {
+        if (_sortColumn == column) _sortAscending = !_sortAscending;
+        else
+        {
+            _sortColumn = column;
+            _sortAscending = true;
+        }
+    }
+
+    private string SortIndicator(string column) => _sortColumn == column ? (_sortAscending ? "▲" : "▼") : "";
+
+    private async Task PrintPage() => await JS.InvokeVoidAsync("window.print");
+
+    private async Task ExportExcel()
+    {
+        var bytes = ExportService.GenerateExcel(FilteredItems.ToList(), "IOU_Requests");
+        using var streamRef = new DotNetStreamReference(new MemoryStream(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"IOU_Export_{DateTime.Now:yyyyMMdd}.xlsx", streamRef);
+    }
+
+    private void OpenForm(IouRequest? item)
+    {
+        _editItem = item != null
+            ? new IouRequest
+                {
+                    Id = item.Id, EmployeeName = item.EmployeeName, Amount = item.Amount,
+                    Reason = item.Reason, RequestedDate = item.RequestedDate,
+                    PettyCashNumber = item.PettyCashNumber,
+                    Status = item.Status, SettlementDate = item.SettlementDate
+                }
+            : new IouRequest { RequestedDate = DateTime.Today, Status = "Pending" };
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private async Task SaveAsync()
+    {
+        if (_editItem.Id == 0) await IouService.AddAsync(_editItem);
+        else await IouService.UpdateAsync(_editItem);
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(IouRequest item) => _deleteItem = item;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteItem != null)
+        {
+            await IouService.DeleteAsync(_deleteItem.Id);
+            _deleteItem = null;
+            await LoadAsync();
+        }
+    }
+
+    private string GetBadgeClass(string status) => status switch
+    {
+        "Approved" => "badge-approved",
+        "Settled" => "badge-settled",
+        _ => "badge-pending"
+    };
+}

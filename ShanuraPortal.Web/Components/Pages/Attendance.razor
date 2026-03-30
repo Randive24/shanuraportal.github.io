@@ -1,0 +1,254 @@
+@page "/attendance"
+@using ShanuraPortal.Core.Entities
+@inject IAttendanceService AttendanceService
+@inject ShanuraPortal.Web.Services.ExportService ExportService
+@inject IJSRuntime JS
+
+<PageTitle>Attendance - Shanura Portal</PageTitle>
+
+<div class="card">
+    <div class="card-header" style="flex-wrap:wrap;">
+        <div class="card-title">
+            <i class="fas fa-user-clock"></i>
+            Daily Attendance
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="search-box" style="position:relative;">
+                <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted);"></i>
+                <input type="text" class="form-control" placeholder="Search..." @bind="_searchTerm" @bind:event="oninput" style="padding-left:36px; width:200px;" />
+            </div>
+            <button class="btn btn-secondary" title="Export Excel" @onclick="ExportExcel">
+                <i class="fas fa-file-excel" style="color:#10b981;"></i> Excel
+            </button>
+            <button class="btn btn-secondary" title="Print / PDF" @onclick="PrintPage">
+                <i class="fas fa-print" style="color:#6366f1;"></i> Print / PDF
+            </button>
+            <button class="btn btn-primary" @onclick="() => OpenForm(null)">
+                <i class="fas fa-plus"></i> Add Record
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        @if (!FilteredItems.Any())
+        {
+            <div class="empty-state">
+                <i class="fas fa-search"></i>
+                <p>No records found matching your criteria.</p>
+            </div>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Date")'>Date @SortIndicator("Date")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("EmployeeName")'>Employee @SortIndicator("EmployeeName")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("CheckInTime")'>Check In @SortIndicator("CheckInTime")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("CheckOutTime")'>Check Out @SortIndicator("CheckOutTime")</th>
+                        <th>Duration</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredItems)
+                    {
+                        <tr>
+                            <td>@item.Date.ToString("dd MMM yyyy")</td>
+                            <td>@item.EmployeeName</td>
+                            <td>@item.CheckInTime.ToString(@"hh\:mm")</td>
+                            <td>@(item.CheckOutTime?.ToString(@"hh\:mm") ?? "-")</td>
+                            <td>
+                                @if (item.CheckOutTime.HasValue)
+                                {
+                                    var duration = item.CheckOutTime.Value - item.CheckInTime;
+                                    <span style="color:var(--brand-primary); font-weight:600;">@duration.ToString(@"hh\:mm") hrs</span>
+                                }
+                                else
+                                {
+                                    <span class="badge" style="background:var(--status-pending); color:white;">Active</span>
+                                }
+                            </td>
+                            <td class="no-print">
+                                <div class="actions">
+                                    <button class="btn btn-secondary btn-sm btn-icon" title="Edit" @onclick="() => OpenForm(item)">
+                                        <i class="fas fa-pencil"></i>
+                                    </button>
+                                    <AuthorizeView>
+                                        <Authorized>
+                                            <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => ConfirmDelete(item)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </Authorized>
+                                    </AuthorizeView>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_showForm)
+{
+    <div class="modal-overlay" @onclick="CloseForm">
+        <div class="modal" @onclick:stopPropagation="true">
+            <div class="modal-title">
+                <i class="fas fa-user-clock" style="color:var(--brand-primary)"></i>
+                @(_editItem.Id == 0 ? "New Attendance Record" : "Edit Attendance")
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label class="form-label">Employee Name</label>
+                    <input class="form-control" @bind="_editItem.EmployeeName" placeholder="Full name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Date</label>
+                    <input class="form-control" type="date" @bind="_editItem.Date" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Check-In Time</label>
+                    <input class="form-control" type="time" @bind="EditCheckInTime" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Check-Out Time</label>
+                    <input class="form-control" type="time" @bind="EditCheckOutTime" />
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseForm">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveAsync">
+                    <i class="fas fa-check"></i> Save
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteItem != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteItem = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width:400px">
+            <div class="modal-title">
+                <i class="fas fa-triangle-exclamation" style="color:#ef4444"></i>
+                Confirm Delete
+            </div>
+            <p style="color:var(--text-secondary); font-size:0.9rem;">
+                Are you sure you want to delete the attendance record for <strong style="color:var(--text-primary)">@_deleteItem.EmployeeName</strong>?
+            </p>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => _deleteItem = null">Cancel</button>
+                <button class="btn btn-danger" @onclick="DeleteAsync">
+                    <i class="fas fa-trash"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AttendanceRecord> _items = new();
+    private bool _showForm = false;
+    private AttendanceRecord _editItem = new();
+    private AttendanceRecord? _deleteItem = null;
+
+    private TimeOnly EditCheckInTime
+    {
+        get => TimeOnly.FromTimeSpan(_editItem.CheckInTime);
+        set => _editItem.CheckInTime = value.ToTimeSpan();
+    }
+
+    private TimeOnly? EditCheckOutTime
+    {
+        get => _editItem.CheckOutTime.HasValue ? TimeOnly.FromTimeSpan(_editItem.CheckOutTime.Value) : null;
+        set => _editItem.CheckOutTime = value?.ToTimeSpan();
+    }
+
+    private string _searchTerm = "";
+    private string _sortColumn = "Date";
+    private bool _sortAscending = false;
+
+    private IEnumerable<AttendanceRecord> FilteredItems
+    {
+        get
+        {
+            var query = _items.AsEnumerable();
+            
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.ToLower();
+                query = query.Where(x => 
+                    x.EmployeeName.ToLower().Contains(term)
+                );
+            }
+
+            query = _sortColumn switch
+            {
+                "Date" => _sortAscending ? query.OrderBy(x => x.Date) : query.OrderByDescending(x => x.Date),
+                "EmployeeName" => _sortAscending ? query.OrderBy(x => x.EmployeeName) : query.OrderByDescending(x => x.EmployeeName),
+                "CheckInTime" => _sortAscending ? query.OrderBy(x => x.CheckInTime) : query.OrderByDescending(x => x.CheckInTime),
+                "CheckOutTime" => _sortAscending ? query.OrderBy(x => x.CheckOutTime) : query.OrderByDescending(x => x.CheckOutTime),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _items = await AttendanceService.GetAllAsync();
+
+    private void Sort(string column)
+    {
+        if (_sortColumn == column) _sortAscending = !_sortAscending;
+        else { _sortColumn = column; _sortAscending = true; }
+    }
+    private string SortIndicator(string column) => _sortColumn == column ? (_sortAscending ? "▲" : "▼") : "";
+
+    private async Task PrintPage() => await JS.InvokeVoidAsync("window.print");
+
+    private async Task ExportExcel()
+    {
+        var bytes = ExportService.GenerateExcel(FilteredItems.ToList(), "Attendance");
+        using var streamRef = new DotNetStreamReference(new MemoryStream(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"Attendance_Export_{DateTime.Now:yyyyMMdd}.xlsx", streamRef);
+    }
+
+    private void OpenForm(AttendanceRecord? item)
+    {
+        _editItem = item != null
+            ? new AttendanceRecord
+                {
+                    Id = item.Id, Date = item.Date, EmployeeName = item.EmployeeName,
+                    CheckInTime = item.CheckInTime, CheckOutTime = item.CheckOutTime
+                }
+            : new AttendanceRecord { Date = DateTime.Today, CheckInTime = DateTime.Now.TimeOfDay };
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private async Task SaveAsync()
+    {
+        if (_editItem.Id == 0) await AttendanceService.AddAsync(_editItem);
+        else await AttendanceService.UpdateAsync(_editItem);
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(AttendanceRecord item) => _deleteItem = item;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteItem != null)
+        {
+            await AttendanceService.DeleteAsync(_deleteItem.Id);
+            _deleteItem = null;
+            await LoadAsync();
+        }
+    }
+}

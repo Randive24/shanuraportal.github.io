@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ShanuraPortal.Core/ShanuraPortal.Core.csproj" />
+  <Project Path="ShanuraPortal.Data/ShanuraPortal.Data.csproj" />
+  <Project Path="ShanuraPortal.Web/ShanuraPortal.Web.csproj" />
+</Solution>

@@ -1,0 +1,502 @@
+@page "/invoice-print/{Id:int}"
+@using ShanuraPortal.Core.Entities
+@using ClosedXML.Excel
+@using System.IO
+@inject ShanuraPortal.Data.Services.IInvoiceService InvoiceService
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<!-- Custom Layout without navigation menus -->
+<style>
+    .app-shell { display: block; }
+    .sidebar, .topbar { display: none !important; }
+    .main-content { margin-left: 0; padding: 0; background: white; }
+    
+    /* Specific PDF Layout matching user request */
+    .invoice-document {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px 30px;
+        background: white;
+        font-family: 'Segoe UI', Arial, sans-serif;
+        color: #1e293b;
+        border: 2px solid #0f172a; /* Outer layer lines requested by user */
+    }
+    
+    /* Sleek Modern Header */
+    .header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 2px solid #e2e8f0;
+    }
+    
+    .company-details {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+    
+    .company-text h1 { 
+        font-size: 22px; 
+        font-weight: 800; 
+        margin: 0 0 5px 0; 
+        color: #0f172a;
+        letter-spacing: -0.5px;
+    }
+    .company-text p { 
+        font-size: 13px; 
+        margin: 0; 
+        color: #64748b;
+    }
+
+    .contact-details {
+        text-align: right;
+    }
+    .contact-details p { 
+        font-size: 13px; 
+        margin: 2px 0; 
+        color: #475569;
+        font-weight: 500;
+    }
+    
+    .invoice-title { text-align: center; margin: 10px 0 15px 0; }
+    .invoice-title h2 { 
+        font-size: 18px; 
+        font-weight: 800; 
+        letter-spacing: 4px;
+        color: #0f172a;
+        margin: 0; 
+    }
+
+    .meta-data { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 13px; font-weight: 500;}
+    .meta-left p, .meta-right p { margin: 4px 0; }
+    
+    .grid-info { display: grid; grid-template-columns: 1fr 1fr; font-size: 13px; margin-bottom: 20px; gap: 40px; }
+    
+    .grid-info table { width:100%; border:none; }
+    .grid-info table td { padding: 4px 0; color: #334155;}
+    .grid-info table td:first-child { font-weight: 600; color: #64748b; width: 120px; }
+
+    table.invoice-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px; }
+    table.invoice-table th, table.invoice-table td { border: 1px solid #cbd5e1; padding: 6px 12px; vertical-align: top; }
+    table.invoice-table th { 
+        font-weight: 700; 
+        text-align: left; 
+        background-color: #f8fafc;
+        color: #0f172a;
+        border-bottom: 2px solid #94a3b8;
+    }
+
+    .col-desc { width: 50%; border-right: 1px solid #cbd5e1; }
+    .col-sub { width: 25%; text-align: right; border-right: 1px solid #cbd5e1; }
+    .col-tot { width: 25%; text-align: right; font-weight: 600; }
+
+    .invoice-table td { border-bottom: none; border-top: none; }
+    .invoice-table tr:last-child td { border-bottom: 1px solid #cbd5e1; }
+
+    /* Footer flexbox for signature and summary */
+    .footer-section {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-top: 15px;
+    }
+    
+    .signature-area { font-size: 13px; margin-bottom: 10px;}
+    .signature-area p { margin: 0; }
+
+    .summary-section { width: 50%; }
+    .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .summary-table td { border: 1px solid #cbd5e1; padding: 6px 12px; }
+    .summary-table tr:last-child td {
+        background-color: #f8fafc;
+        border-top: 2px solid #94a3b8;
+        font-size: 14px;
+    }
+
+    @@media print {
+        @@page { margin: 0; size: A4 portrait; }
+        body { padding: 0.5cm; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .no-print { display: none !important; }
+        .invoice-document { 
+            margin: 0; 
+            padding: 20px; 
+            box-sizing: border-box;
+            border: 2px solid black !important;
+        }
+        .invoice-document h1, .invoice-document h2, .invoice-table th { color: black !important; }
+        .header-row { border-bottom: 2px solid black !important; }
+        .invoice-table th { border-bottom: 2px solid black !important; background-color: transparent !important; }
+        table.invoice-table th, table.invoice-table td, table.summary-table td { border-color: black !important; }
+        .summary-table tr:last-child td { border-top: 2px solid black !important; background-color: transparent !important; }
+    }
+</style>
+
+@if (_invoice == null)
+{
+    <div class="p-5 text-center"><div class="spinner-border text-primary"></div><p class="mt-2">Loading Invoice...</p></div>
+}
+else
+{
+    <div class="no-print" style="text-align:center; padding: 15px; margin-bottom: 30px; background:#f8fafc; border-bottom:1px solid #e2e8f0; position:sticky; top:0; z-index:100; box-shadow:0 4px 6px rgba(0,0,0,0.05)">
+        <button class="btn btn-outline-secondary fw-semibold" @onclick='() => NavigationManager.NavigateTo("/invoices")'>
+            <i class="fas fa-arrow-left me-2"></i> Back
+        </button>
+        <div class="btn-group ms-3 shadow-sm">
+            <button class="btn btn-light border fw-bold text-dark" @onclick="PrintPage">
+                <i class="fas fa-print text-primary me-2"></i> Print Paper
+            </button>
+            <button class="btn btn-light border fw-bold text-dark" @onclick="SavePdfPage">
+                <i class="fas fa-file-pdf text-danger me-2"></i> Save PDF
+            </button>
+            <button class="btn btn-success fw-bold" @onclick="ExportSingleExcel">
+                <i class="fas fa-file-excel me-2"></i> Download Excel
+            </button>
+        </div>
+    </div>
+
+    <div id="invoice-capture-area">
+        <div class="invoice-document">
+            
+            <!-- Modernized Header -->
+        <div class="header-row">
+            <div class="company-details">
+                <img src="/logo.png" style="width: 100px; height: auto;" alt="Logo" />
+                <div class="company-text">
+                    <h1>Shanura Cargo Services</h1>
+                    <p># 460/2, Kandy Road, Kadawatha, Sri Lanka.</p>
+                </div>
+            </div>
+            
+            <div class="contact-details">
+                <p><i class="fas fa-phone-alt me-2 text-muted"></i> + 94 11 2923834</p>
+                <p><i class="fas fa-fax me-2 text-muted"></i> + 94 11 2923834</p>
+                <p><i class="fas fa-envelope me-2 text-muted"></i> shanuracargo3527@gmail.com</p>
+            </div>
+        </div>
+
+        <div class="invoice-title">
+            <h2>INVOICE</h2>
+        </div>
+
+        <div class="meta-data">
+            <div class="meta-left">
+                <p style="margin-bottom:15px; font-weight:700; color:#0f172a;">DATE: @_invoice.Date.ToString("dd-MMM-yyyy").ToUpper()</p>
+                
+                @if (_invoice.Customer != null)
+                {
+                    <p style="font-weight:700; font-size:14px; color:#0f172a;">@_invoice.Customer.Name.ToUpper()</p>
+                    @if(!string.IsNullOrEmpty(_invoice.Customer.AddressLine1)) { <p>@_invoice.Customer.AddressLine1.ToUpper()</p> }
+                    @if(!string.IsNullOrEmpty(_invoice.Customer.AddressLine2)) { <p>@_invoice.Customer.AddressLine2.ToUpper()</p> }
+                    @if(!string.IsNullOrEmpty(_invoice.Customer.AddressLine3)) { <p>@_invoice.Customer.AddressLine3.ToUpper()</p> }
+                }
+            </div>
+            <div class="meta-right" style="text-align:right;">
+                <p style="font-size:11px; color:#64748b; margin-bottom:0;">INVOICE NO</p>
+                <p style="font-weight:800; font-size:18px; color:#ef4444; margin-top:2px;">@_invoice.InvoiceNo</p>
+            </div>
+        </div>
+
+        <div class="grid-info">
+            <!-- Left Data Column -->
+            <div>
+                <table>
+                    <tr><td>FLT / VESSEL</td><td>@(_invoice.FltVessel?.ToUpper())</td></tr>
+                    <tr><td>CONSIGNMENT</td><td>@(_invoice.Consignment?.ToUpper())</td></tr>
+                    <tr><td>CONTAINER NO</td><td style="font-weight:700; color:#0f172a;">@(_invoice.ContainerNo?.ToUpper())</td></tr>
+                </table>
+            </div>
+            <!-- Right Data Column -->
+            <div>
+                <table>
+                    <tr><td>OUR REF</td><td>@(_invoice.OurRef?.ToUpper())</td></tr>
+                    <tr><td>CUSDEC NO</td><td>@(_invoice.CusdecNo?.ToUpper())</td></tr>
+                    <tr><td>YOUR REF</td><td style="font-weight:700; color:#0f172a;">@(_invoice.YourRef?.ToUpper())</td></tr>
+                </table>
+            </div>
+        </div>
+
+        @{
+            var statutoryCharges = _invoice.Charges.Where(c => c.ChargeCategory == "Statutory").ToList();
+            var deliveryCharges = _invoice.Charges.Where(c => c.ChargeCategory == "Delivery").ToList();
+            var statSum = statutoryCharges.Sum(c => c.Amount);
+            var delSum = deliveryCharges.Sum(c => c.Amount);
+            var grandTotal = statSum + delSum;
+            var finalBalance = grandTotal - _invoice.LessAdvanceReceived;
+        }
+
+        <table class="invoice-table">
+            <thead>
+                <tr>
+                    <th class="col-desc">STATUTORY CHARGES</th>
+                    <th class="col-sub" style="text-align:center;">SUB TOTAL</th>
+                    <th class="col-tot" style="text-align:center;">TOTAL AMOUNT</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td colspan="3" style="padding:0;height:10px; border-left:1px solid #cbd5e1; border-right:1px solid #cbd5e1;"></td></tr>
+                @for(int i=0; i<statutoryCharges.Count; i++)
+                {
+                    var c = statutoryCharges[i];
+                    <tr>
+                        <td class="col-desc">@c.Description.ToUpper()</td>
+                        <td class="col-sub">@c.Amount.ToString("N2")</td>
+                        <td class="col-tot">@(i == statutoryCharges.Count - 1 ? statSum.ToString("N2") : "")</td>
+                    </tr>
+                }
+                
+                <!-- Spacing reduced to fit 1 page -->
+                <tr>
+                    <td class="col-desc" style="height:5px;"></td>
+                    <td class="col-sub"></td>
+                    <td class="col-tot"></td>
+                </tr>
+
+                <tr>
+                    <td class="col-desc" style="font-weight:700; color:#0f172a;">DELIVERY CHARGES</td>
+                    <td class="col-sub"></td>
+                    <td class="col-tot"></td>
+                </tr>
+
+                @for(int i=0; i<deliveryCharges.Count; i++)
+                {
+                    var c = deliveryCharges[i];
+                    <tr>
+                        <td class="col-desc">@c.Description.ToUpper()</td>
+                        <td class="col-sub">@c.Amount.ToString("N2")</td>
+                        <td class="col-tot">@(i == deliveryCharges.Count - 1 ? delSum.ToString("N2") : "")</td>
+                    </tr>
+                }
+
+                <tr>
+                    <td class="col-desc" style="height:5px;"></td>
+                    <td class="col-sub"></td>
+                    <td class="col-tot"></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Footer Segment: Signature on Left, Totals on Right -->
+        <div class="footer-section">
+            
+            <div class="signature-area">
+                <p style="font-weight:800; color:#0f172a; margin-bottom:40px;">Shanura Cargo Services</p>
+                <p style="color:#94a3b8;">...............................................................</p>
+                <p style="font-weight:600; color:#475569;">Authorised Signatory</p>
+            </div>
+
+            <div class="summary-section">
+                <table class="summary-table">
+                    <tr>
+                        <td style="width:60%; font-weight:600; color:#475569;">GRAND TOTAL</td>
+                        <td style="text-align:right; font-weight:600;">@grandTotal.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td style="color:#64748b;">LESS : ADVANCED RECEIVED</td>
+                        <td style="text-align:right; color:#64748b;">@_invoice.LessAdvanceReceived.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td style="font-weight:800; color:#0f172a;">BALANCE DUE</td>
+                        <td style="text-align:right; font-weight:800; color:#0f172a;">@finalBalance.ToString("N2")</td>
+                    </tr>
+                </table>
+            </div>
+
+        </div>
+
+    </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Invoice? _invoice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _invoice = await InvoiceService.GetByIdAsync(Id);
+    }
+
+    private async Task PrintPage()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    private async Task SavePdfPage()
+    {
+        if (_invoice == null) return;
+        var safeInvNo = _invoice.InvoiceNo.Replace("/", "-").Replace(" ", "").Trim();
+        await JS.InvokeVoidAsync("saveAsPdf", "invoice-capture-area", $"Invoice_{safeInvNo}.pdf");
+    }
+
+    private async Task ExportSingleExcel()
+    {
+        if (_invoice == null) return;
+        
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("Invoice");
+        
+        // --- Header Block ---
+        ws.Cell("A1").Value = "Shanura Cargo Services";
+        ws.Cell("A1").Style.Font.Bold = true;
+        ws.Cell("A1").Style.Font.FontSize = 18;
+        
+        ws.Cell("A2").Value = "# 460/2, Kandy Road, Kadawatha, Sri Lanka.";
+        
+        ws.Cell("E2").Value = "Tel : + 94 11 2923834";
+        ws.Cell("E3").Value = "Fax : + 94 11 2923834";
+        ws.Cell("E4").Value = "Email: shanuracargo3527@gmail.com";
+        
+        ws.Range("A5:F5").Merge();
+        ws.Range("A5:F5").Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+        
+        ws.Range("A7:E7").Merge().Value = "INVOICE";
+        ws.Cell("A7").Style.Font.Bold = true;
+        ws.Cell("A7").Style.Font.FontSize = 14;
+        ws.Cell("A7").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Cell("A7").Style.Font.Underline = XLFontUnderlineValues.Single;
+
+        ws.Cell("A9").Value = _invoice.Date.ToString("dd-MMM-yyyy").ToUpper();
+        if (_invoice.Customer != null)
+        {
+            ws.Cell("A11").Value = _invoice.Customer.Name.ToUpper();
+            ws.Cell("A12").Value = _invoice.Customer.AddressLine1?.ToUpper();
+            ws.Cell("A13").Value = _invoice.Customer.AddressLine2?.ToUpper();
+            ws.Cell("A14").Value = _invoice.Customer.AddressLine3?.ToUpper();
+        }
+        
+        ws.Cell("E11").Value = "Invoice No :";
+        ws.Cell("E12").Value = _invoice.InvoiceNo;
+        ws.Cell("E12").Style.Font.Bold = true;
+
+        // Meta Box
+        ws.Cell("A16").Value = "FLT / VESSEL"; ws.Cell("B16").Value = _invoice.FltVessel?.ToUpper();
+        ws.Cell("A17").Value = "CONSIGNMENT"; ws.Cell("B17").Value = _invoice.Consignment?.ToUpper();
+        ws.Cell("A18").Value = "CONTAINER NO"; ws.Cell("B18").Value = _invoice.ContainerNo?.ToUpper();
+        ws.Cell("B18").Style.Font.Bold = true;
+
+        ws.Cell("D16").Value = "OUR REF"; ws.Cell("E16").Value = _invoice.OurRef?.ToUpper();
+        ws.Cell("D17").Value = "CUSDEC NO"; ws.Cell("E17").Value = _invoice.CusdecNo?.ToUpper();
+        ws.Cell("D18").Value = "YOUR REF"; ws.Cell("E18").Value = _invoice.YourRef?.ToUpper();
+        ws.Cell("E18").Style.Font.Bold = true;
+
+        // --- Table Headers ---
+        int r = 20;
+        var rHeader = ws.Range(r, 1, r, 5);
+        rHeader.Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        rHeader.Style.Border.SetInsideBorder(XLBorderStyleValues.Thin);
+        
+        ws.Range(ws.Cell(r,1), ws.Cell(r,3)).Merge().Value = "STATUTORY CHARGES";
+        ws.Cell(r,1).Style.Font.Bold = true; ws.Cell(r,1).Style.Font.Underline = XLFontUnderlineValues.Single;
+        
+        ws.Cell(r,4).Value = "SUB TOTAL";
+        ws.Cell(r,4).Style.Font.Bold = true; ws.Cell(r,4).Style.Font.Underline = XLFontUnderlineValues.Single; ws.Cell(r,4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        
+        ws.Cell(r,5).Value = "TOTAL AMOUNT";
+        ws.Cell(r,5).Style.Font.Bold = true; ws.Cell(r,5).Style.Font.Underline = XLFontUnderlineValues.Single; ws.Cell(r,5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        r++;
+        // Apply borders iteratively
+        var statutoryCharges = _invoice.Charges.Where(c => c.ChargeCategory == "Statutory").ToList();
+        var deliveryCharges = _invoice.Charges.Where(c => c.ChargeCategory == "Delivery").ToList();
+        var statSum = statutoryCharges.Sum(c => c.Amount);
+        var delSum = deliveryCharges.Sum(c => c.Amount);
+        var grandTotal = statSum + delSum;
+        var finalBalance = grandTotal - _invoice.LessAdvanceReceived;
+
+        // Print statutory list
+        for (int i = 0; i < statutoryCharges.Count; i++)
+        {
+            FormatRowBorders(ws, r);
+            ws.Range(ws.Cell(r,1), ws.Cell(r,3)).Merge().Value = statutoryCharges[i].Description.ToUpper();
+            ws.Cell(r,4).Value = statutoryCharges[i].Amount;
+            ws.Cell(r,4).Style.NumberFormat.Format = "#,##0.00";
+            if (i == statutoryCharges.Count - 1) { 
+                ws.Cell(r,5).Value = statSum;
+                ws.Cell(r,5).Style.NumberFormat.Format = "#,##0.00";
+            }
+            r++;
+        }
+        FormatRowBorders(ws, r); r++; // Empty Row
+
+        FormatRowBorders(ws, r);
+        ws.Range(ws.Cell(r,1), ws.Cell(r,3)).Merge().Value = "DELIVERY CHARGES";
+        ws.Cell(r,1).Style.Font.Bold = true; ws.Cell(r,1).Style.Font.Underline = XLFontUnderlineValues.Single;
+        r++;
+
+        // Print Delivery list
+        for (int i = 0; i < deliveryCharges.Count; i++)
+        {
+            FormatRowBorders(ws, r);
+            ws.Range(ws.Cell(r,1), ws.Cell(r,3)).Merge().Value = deliveryCharges[i].Description.ToUpper();
+            ws.Cell(r,4).Value = deliveryCharges[i].Amount;
+            ws.Cell(r,4).Style.NumberFormat.Format = "#,##0.00";
+            if (i == deliveryCharges.Count - 1) { 
+                ws.Cell(r,5).Value = delSum;
+                ws.Cell(r,5).Style.NumberFormat.Format = "#,##0.00";
+            }
+            r++;
+        }
+        
+        FormatRowBorders(ws, r); 
+        ws.Range(ws.Cell(r,1), ws.Cell(r,5)).Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+        
+        r++;
+        
+        // Sums Table
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Merge().Value = "GRAND TOTAL";
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        ws.Cell(r,5).Value = grandTotal; 
+        ws.Cell(r,5).Style.NumberFormat.Format = "#,##0.00";
+        ws.Cell(r,5).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        r++;
+
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Merge().Value = "LESS : ADVANCED RECEIVED";
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        ws.Cell(r,5).Value = _invoice.LessAdvanceReceived;
+        ws.Cell(r,5).Style.NumberFormat.Format = "#,##0.00";
+        ws.Cell(r,5).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        r++;
+
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Merge().Value = "BALANCE DUE";
+        ws.Range(ws.Cell(r,3), ws.Cell(r,4)).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        ws.Cell(r,5).Value = finalBalance;
+        ws.Cell(r,5).Style.NumberFormat.Format = "#,##0.00";
+        ws.Cell(r,5).Style.Font.Bold = true;
+        ws.Cell(r,5).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        ws.Cell(r,5).Style.Border.BottomBorder = XLBorderStyleValues.Double;
+        r += 3;
+
+        ws.Cell(r, 1).Value = "Shanura Cargo Services";
+        ws.Cell(r, 1).Style.Font.Bold = true;
+        r += 3;
+        ws.Cell(r, 1).Value = ".......................................";
+        r += 1;
+        ws.Cell(r, 1).Value = "Authorised Signatory.";
+
+        ws.Columns().AdjustToContents();
+        ws.Column(1).Width = 30;
+        ws.Column(4).Width = 15;
+        ws.Column(5).Width = 15;
+
+        using var memoryStream = new MemoryStream();
+        workbook.SaveAs(memoryStream);
+        var bytes = memoryStream.ToArray();
+
+        var safeInvNo = _invoice.InvoiceNo.Replace("/", "-").Replace(" ", "").Trim();
+        using var streamRef = new DotNetStreamReference(new MemoryStream(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"Invoice_{safeInvNo}.xlsx", streamRef);
+    }
+    
+    private void FormatRowBorders(IXLWorksheet ws, int row) {
+        ws.Cell(row, 1).Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+        ws.Cell(row, 3).Style.Border.RightBorder = XLBorderStyleValues.Thin;
+        ws.Cell(row, 4).Style.Border.RightBorder = XLBorderStyleValues.Thin;
+        ws.Cell(row, 5).Style.Border.RightBorder = XLBorderStyleValues.Thin;
+    }
+}

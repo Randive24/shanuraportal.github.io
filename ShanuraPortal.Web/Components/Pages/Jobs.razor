@@ -1,0 +1,276 @@
+@page "/jobs"
+@using ShanuraPortal.Core.Entities
+@inject IJobLogService JobLogService
+@inject ShanuraPortal.Web.Services.ExportService ExportService
+@inject IJSRuntime JS
+
+<PageTitle>Job Register - Shanura Portal</PageTitle>
+
+<div class="card">
+    <div class="card-header" style="flex-wrap:wrap;">
+        <div class="card-title">
+            <i class="fas fa-file-invoice"></i>
+            Job Register
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="search-box" style="position:relative;">
+                <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted);"></i>
+                <input type="text" class="form-control" placeholder="Search..." @bind="_searchTerm" @bind:event="oninput" style="padding-left:36px; width:200px;" />
+            </div>
+            <button class="btn btn-secondary" title="Export Excel" @onclick="ExportExcel">
+                <i class="fas fa-file-excel" style="color:#10b981;"></i> Excel
+            </button>
+            <button class="btn btn-secondary" title="Print / PDF" @onclick="PrintPage">
+                <i class="fas fa-print" style="color:#6366f1;"></i> Print / PDF
+            </button>
+            <button class="btn btn-primary" @onclick="() => OpenForm(null)">
+                <i class="fas fa-plus"></i> Add Job Entry
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        @if (!FilteredItems.Any())
+        {
+            <div class="empty-state">
+                <i class="fas fa-search"></i>
+                <p>No records found matching your criteria.</p>
+            </div>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => Sort("JobNumber")'>Job No. @SortIndicator("JobNumber")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Date")'>Date @SortIndicator("Date")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Consignee")'>Consignee @SortIndicator("Consignee")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Exporter")'>Exporter @SortIndicator("Exporter")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("NoOfPackages")'>Pkgs @SortIndicator("NoOfPackages")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("VesselVoyage")'>Vessel / Voyage @SortIndicator("VesselVoyage")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("BillOrAirwayBillNo")'>B/L or AWB @SortIndicator("BillOrAirwayBillNo")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("ClearanceDate")'>Clearance @SortIndicator("ClearanceDate")</th>
+                        <th>Remark</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredItems)
+                    {
+                        <tr>
+                            <td>@item.JobNumber</td>
+                            <td>@item.Date.ToString("dd MMM yyyy")</td>
+                            <td>@item.Consignee</td>
+                            <td>@(item.Exporter ?? "-")</td>
+                            <td>@item.NoOfPackages</td>
+                            <td>@(item.VesselVoyage ?? "-")</td>
+                            <td>@(item.BillOrAirwayBillNo ?? "-")</td>
+                            <td>@(item.ClearanceDate?.ToString("dd MMM yyyy") ?? "-")</td>
+                            <td style="max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="@item.Remark">@(item.Remark ?? "-")</td>
+                            <td class="no-print">
+                                <div class="actions">
+                                    <button class="btn btn-secondary btn-sm btn-icon" title="Edit" @onclick="() => OpenForm(item)">
+                                        <i class="fas fa-pencil"></i>
+                                    </button>
+                                    <AuthorizeView>
+                                        <Authorized>
+                                            <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => ConfirmDelete(item)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </Authorized>
+                                    </AuthorizeView>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_showForm)
+{
+    <div class="modal-overlay" @onclick="CloseForm">
+        <div class="modal" style="max-width:640px" @onclick:stopPropagation="true">
+            <div class="modal-title">
+                <i class="fas fa-file-invoice" style="color:var(--brand-primary)"></i>
+                @(_editItem.Id == 0 ? "New Job Entry" : "Edit Job Entry")
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Job Number</label>
+                    <input class="form-control" @bind="_editItem.JobNumber" placeholder="e.g. SC-2024-001" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Date</label>
+                    <input class="form-control" type="date" @bind="_editItem.Date" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Consignee</label>
+                    <input class="form-control" @bind="_editItem.Consignee" placeholder="Consignee name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Exporter</label>
+                    <input class="form-control" @bind="_editItem.Exporter" placeholder="Exporter name" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">No. of Packages</label>
+                    <input class="form-control" type="number" @bind="_editItem.NoOfPackages" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Consignment</label>
+                    <input class="form-control" @bind="_editItem.Consignment" placeholder="Goods description" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Vessel / Voyage No. & Date</label>
+                    <input class="form-control" @bind="_editItem.VesselVoyage" placeholder="e.g. Ever Green V.123" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">B/L or Airway Bill No.</label>
+                    <input class="form-control" @bind="_editItem.BillOrAirwayBillNo" placeholder="Bill number" />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Clearance Date</label>
+                    <input class="form-control" type="date" @bind="_editItem.ClearanceDate" />
+                </div>
+                <div class="form-group full">
+                    <label class="form-label">Remark</label>
+                    <input class="form-control" @bind="_editItem.Remark" placeholder="Any notes or remarks" />
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseForm">Cancel</button>
+                <button class="btn btn-primary" @onclick="SaveAsync">
+                    <i class="fas fa-check"></i> Save
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleteItem != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteItem = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width:400px">
+            <div class="modal-title">
+                <i class="fas fa-triangle-exclamation" style="color:#ef4444"></i>
+                Confirm Delete
+            </div>
+            <p style="color:var(--text-secondary); font-size:0.9rem;">
+                Delete job entry <strong style="color:var(--text-primary)">@_deleteItem.JobNumber</strong>? This cannot be undone.
+            </p>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => _deleteItem = null">Cancel</button>
+                <button class="btn btn-danger" @onclick="DeleteAsync">
+                    <i class="fas fa-trash"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<JobLog> _items = new();
+    private bool _showForm = false;
+    private JobLog _editItem = new();
+    private JobLog? _deleteItem = null;
+
+    private string _searchTerm = "";
+    private string _sortColumn = "Date";
+    private bool _sortAscending = false;
+
+    private IEnumerable<JobLog> FilteredItems
+    {
+        get
+        {
+            var query = _items.AsEnumerable();
+            
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.ToLower();
+                query = query.Where(x => 
+                    x.JobNumber.ToLower().Contains(term) || 
+                    x.Consignee.ToLower().Contains(term) ||
+                    (x.Exporter != null && x.Exporter.ToLower().Contains(term)) ||
+                    (x.BillOrAirwayBillNo != null && x.BillOrAirwayBillNo.ToLower().Contains(term)) ||
+                    (x.VesselVoyage != null && x.VesselVoyage.ToLower().Contains(term))
+                );
+            }
+
+            query = _sortColumn switch
+            {
+                "JobNumber" => _sortAscending ? query.OrderBy(x => x.JobNumber) : query.OrderByDescending(x => x.JobNumber),
+                "Date" => _sortAscending ? query.OrderBy(x => x.Date) : query.OrderByDescending(x => x.Date),
+                "Consignee" => _sortAscending ? query.OrderBy(x => x.Consignee) : query.OrderByDescending(x => x.Consignee),
+                "Exporter" => _sortAscending ? query.OrderBy(x => x.Exporter) : query.OrderByDescending(x => x.Exporter),
+                "NoOfPackages" => _sortAscending ? query.OrderBy(x => x.NoOfPackages) : query.OrderByDescending(x => x.NoOfPackages),
+                "VesselVoyage" => _sortAscending ? query.OrderBy(x => x.VesselVoyage) : query.OrderByDescending(x => x.VesselVoyage),
+                "BillOrAirwayBillNo" => _sortAscending ? query.OrderBy(x => x.BillOrAirwayBillNo) : query.OrderByDescending(x => x.BillOrAirwayBillNo),
+                "ClearanceDate" => _sortAscending ? query.OrderBy(x => x.ClearanceDate) : query.OrderByDescending(x => x.ClearanceDate),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _items = await JobLogService.GetAllAsync();
+
+    private void Sort(string column)
+    {
+        if (_sortColumn == column) _sortAscending = !_sortAscending;
+        else { _sortColumn = column; _sortAscending = true; }
+    }
+    private string SortIndicator(string column) => _sortColumn == column ? (_sortAscending ? "▲" : "▼") : "";
+
+    private async Task PrintPage() => await JS.InvokeVoidAsync("window.print");
+
+    private async Task ExportExcel()
+    {
+        var bytes = ExportService.GenerateExcel(FilteredItems.ToList(), "Job_Log");
+        using var streamRef = new DotNetStreamReference(new MemoryStream(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"JobLog_Export_{DateTime.Now:yyyyMMdd}.xlsx", streamRef);
+    }
+
+    /* Form Handlers identical to robust original logic */
+    private void OpenForm(JobLog? item)
+    {
+        _editItem = item != null
+            ? new JobLog
+                {
+                    Id = item.Id, Date = item.Date, JobNumber = item.JobNumber,
+                    Consignee = item.Consignee, Exporter = item.Exporter,
+                    NoOfPackages = item.NoOfPackages, Consignment = item.Consignment,
+                    VesselVoyage = item.VesselVoyage, BillOrAirwayBillNo = item.BillOrAirwayBillNo,
+                    ClearanceDate = item.ClearanceDate, Remark = item.Remark
+                }
+            : new JobLog { Date = DateTime.Today };
+        _showForm = true;
+    }
+
+    private void CloseForm() => _showForm = false;
+
+    private async Task SaveAsync()
+    {
+        if (_editItem.Id == 0) await JobLogService.AddAsync(_editItem);
+        else await JobLogService.UpdateAsync(_editItem);
+        _showForm = false;
+        await LoadAsync();
+    }
+
+    private void ConfirmDelete(JobLog item) => _deleteItem = item;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteItem != null)
+        {
+            await JobLogService.DeleteAsync(_deleteItem.Id);
+            _deleteItem = null;
+            await LoadAsync();
+        }
+    }
+}

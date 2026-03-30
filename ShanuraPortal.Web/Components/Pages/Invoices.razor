@@ -1,0 +1,192 @@
+@page "/invoices"
+@using ShanuraPortal.Core.Entities
+@inject ShanuraPortal.Data.Services.IInvoiceService InvoiceService
+@inject ShanuraPortal.Web.Services.ExportService ExportService
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<PageTitle>Invoices - Shanura Portal</PageTitle>
+
+<div class="card">
+    <div class="card-header" style="flex-wrap:wrap;">
+        <div class="card-title">
+            <i class="fas fa-file-invoice-dollar"></i>
+            Invoice Generator
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <div class="search-box" style="position:relative;">
+                <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted);"></i>
+                <input type="text" class="form-control" placeholder="Search invoices..." @bind="_searchTerm" @bind:event="oninput" style="padding-left:36px; width:200px;" />
+            </div>
+            <button class="btn btn-secondary" title="Export Excel" @onclick="ExportExcel">
+                <i class="fas fa-file-excel" style="color:#10b981;"></i> Excel Summary
+            </button>
+            <button class="btn btn-primary" @onclick='() => NavigationManager.NavigateTo("/invoice-editor")'>
+                <i class="fas fa-plus"></i> New Invoice
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        @if (!FilteredItems.Any())
+        {
+            <div class="empty-state">
+                <i class="fas fa-file-invoice"></i>
+                <p>No invoices found. Generate your first invoice to get started.</p>
+            </div>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="cursor:pointer;" @onclick='() => Sort("InvoiceNo")'>Invoice No @SortIndicator("InvoiceNo")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Date")'>Date @SortIndicator("Date")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Customer")'>Customer @SortIndicator("Customer")</th>
+                        <th style="cursor:pointer;" @onclick='() => Sort("Consignment")'>Consignment @SortIndicator("Consignment")</th>
+                        <th>Total B/L</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredItems)
+                    {
+                        var totalCharges = item.Charges.Sum(c => c.Amount);
+                        var balance = totalCharges - item.LessAdvanceReceived;
+                        
+                        <tr>
+                            <td style="font-weight:bold; color:var(--brand-primary)">@item.InvoiceNo</td>
+                            <td>@item.Date.ToString("dd MMM yyyy")</td>
+                            <td>@(item.Customer?.Name ?? "-")</td>
+                            <td>@(item.Consignment ?? "-")</td>
+                            <td style="font-weight:bold;">Rs. @balance.ToString("N2")</td>
+                            <td class="no-print">
+                                <div class="actions">
+                                    <button class="btn btn-secondary btn-sm btn-icon" title="View / Print" @onclick='() => NavigationManager.NavigateTo($"/invoice-print/{item.Id}")'>
+                                        <i class="fas fa-print" style="color:#6366f1;"></i>
+                                    </button>
+                                    <button class="btn btn-secondary btn-sm btn-icon" title="Edit" @onclick='() => NavigationManager.NavigateTo($"/invoice-editor/{item.Id}")'>
+                                        <i class="fas fa-pencil"></i>
+                                    </button>
+                                    <AuthorizeView>
+                                        <Authorized>
+                                            <button class="btn btn-danger btn-sm btn-icon" title="Delete" @onclick="() => ConfirmDelete(item)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </Authorized>
+                                    </AuthorizeView>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+@if (_deleteItem != null)
+{
+    <div class="modal-overlay" @onclick="() => _deleteItem = null">
+        <div class="modal" @onclick:stopPropagation="true" style="max-width:400px">
+            <div class="modal-title">
+                <i class="fas fa-triangle-exclamation" style="color:#ef4444"></i>
+                Confirm Delete
+            </div>
+            <p style="color:var(--text-secondary); font-size:0.9rem;">
+                Are you sure you want to delete Invoice <strong style="color:var(--text-primary)">@_deleteItem.InvoiceNo</strong>? This action will permanently remove all associated charges.
+            </p>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => _deleteItem = null">Cancel</button>
+                <button class="btn btn-danger" @onclick="DeleteAsync">
+                    <i class="fas fa-trash"></i> Delete
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Invoice> _items = new();
+    private Invoice? _deleteItem = null;
+
+    private string _searchTerm = "";
+    private string _sortColumn = "Date";
+    private bool _sortAscending = false;
+
+    private IEnumerable<Invoice> FilteredItems
+    {
+        get
+        {
+            var query = _items.AsEnumerable();
+            
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+            {
+                var term = _searchTerm.ToLower();
+                query = query.Where(x => 
+                    x.InvoiceNo.ToLower().Contains(term) || 
+                    (x.Customer != null && x.Customer.Name.ToLower().Contains(term)) ||
+                    (x.Consignment != null && x.Consignment.ToLower().Contains(term)) ||
+                    (x.FltVessel != null && x.FltVessel.ToLower().Contains(term))
+                );
+            }
+
+            query = _sortColumn switch
+            {
+                "InvoiceNo" => _sortAscending ? query.OrderBy(x => x.InvoiceNo) : query.OrderByDescending(x => x.InvoiceNo),
+                "Date" => _sortAscending ? query.OrderBy(x => x.Date) : query.OrderByDescending(x => x.Date),
+                "Customer" => _sortAscending ? query.OrderBy(x => x.Customer?.Name) : query.OrderByDescending(x => x.Customer?.Name),
+                "Consignment" => _sortAscending ? query.OrderBy(x => x.Consignment) : query.OrderByDescending(x => x.Consignment),
+                _ => query
+            };
+
+            return query;
+        }
+    }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    
+    private async Task LoadAsync() => _items = await InvoiceService.GetAllAsync();
+
+    private void Sort(string column)
+    {
+        if (_sortColumn == column) _sortAscending = !_sortAscending;
+        else { _sortColumn = column; _sortAscending = true; }
+    }
+    
+    private string SortIndicator(string column) => _sortColumn == column ? (_sortAscending ? "▲" : "▼") : "";
+
+    private async Task ExportExcel()
+    {
+        var flatData = FilteredItems.Select(i => new {
+            i.InvoiceNo,
+            Date = i.Date.ToString("yyyy-MM-dd"),
+            CustomerName = i.Customer?.Name ?? "",
+            i.FltVessel,
+            i.Consignment,
+            i.ContainerNo,
+            i.OurRef,
+            i.CusdecNo,
+            i.YourRef,
+            TotalGross = i.Charges.Sum(c => c.Amount),
+            AdvancedReceived = i.LessAdvanceReceived,
+            BalanceDue = i.Charges.Sum(c => c.Amount) - i.LessAdvanceReceived
+        }).ToList();
+        
+        var bytes = ExportService.GenerateExcel(flatData, "Invoices_Summary");
+        using var streamRef = new DotNetStreamReference(new MemoryStream(bytes));
+        await JS.InvokeVoidAsync("downloadFileFromStream", $"Invoices_Export_{DateTime.Now:yyyyMMdd}.xlsx", streamRef);
+    }
+
+    private void ConfirmDelete(Invoice item) => _deleteItem = item;
+
+    private async Task DeleteAsync()
+    {
+        if (_deleteItem != null)
+        {
+            await InvoiceService.DeleteAsync(_deleteItem.Id);
+            _deleteItem = null;
+            await LoadAsync();
+        }
+    }
+}

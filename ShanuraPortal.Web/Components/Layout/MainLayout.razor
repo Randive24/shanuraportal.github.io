@@ -1,0 +1,87 @@
+@inherits LayoutComponentBase
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthStateProvider
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-logo" style="width:42px; height:42px; border-radius:var(--radius-md); background-color:white; background-image:url('/logo.png'); background-size:contain; background-position:center; background-repeat:no-repeat; flex-shrink:0;"></div>
+            <div class="brand-text">
+                <span class="brand-name">Shanura</span>
+                <span class="brand-sub">Cargo Services</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Main</div>
+            <NavLink class="nav-item" href="" Match="NavLinkMatch.All">
+                <i class="fas fa-gauge-high nav-icon"></i>
+                <span>Dashboard</span>
+            </NavLink>
+            <div class="nav-section-label">Systems</div>
+            <NavLink class="nav-item" href="invoices">
+                <i class="fas fa-file-invoice-dollar nav-icon"></i>
+                <span>Invoices</span>
+            </NavLink>
+            <NavLink class="nav-item" href="iou">
+                <i class="fas fa-money-bill-wave nav-icon"></i>
+                <span>IOU / Petty Cash</span>
+            </NavLink>
+            <NavLink class="nav-item" href="jobs">
+                <i class="fas fa-file-invoice nav-icon"></i>
+                <span>Job Register</span>
+            </NavLink>
+            <NavLink class="nav-item" href="attendance">
+                <i class="fas fa-user-clock nav-icon"></i>
+                <span>Attendance</span>
+            </NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="footer-info" style="margin-bottom:12px;">
+                <i class="fas fa-circle-dot" style="color: #22c55e; font-size: 0.6rem;"></i>
+                <span>System Online</span>
+            </div>
+            <AuthorizeView>
+                <Authorized>
+                    <a href="javascript:void(0)" @onclick="async () => { var auth = (ShanuraPortal.Web.Auth.SimpleAuthStateProvider)AuthStateProvider; await auth.LogoutAsync(); }" class="nav-item" style="color:#ef4444;">
+                        <i class="fas fa-right-from-bracket nav-icon"></i>
+                        <span>Admin Logout</span>
+                    </a>
+                </Authorized>
+                <NotAuthorized>
+                    <NavLink class="nav-item" href="login">
+                        <i class="fas fa-shield-halved nav-icon"></i>
+                        <span>Admin Login</span>
+                    </NavLink>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </aside>
+
+    <div class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <h1 class="page-title">Shanura Cargo Services Portal</h1>
+            </div>
+            <div class="topbar-right" style="display:flex; align-items:center;">
+                <button class="theme-toggle" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Theme" style="background:none; border:none; color:var(--text-secondary); font-size:1.2rem; cursor:pointer; margin-right:16px; padding:8px;">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <div class="topbar-date">
+                    <i class="fas fa-calendar-alt"></i>
+                    <span>@DateTime.Now.ToString("dddd, dd MMMM yyyy")</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="content-area">
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
