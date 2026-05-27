@@ -1,97 +1,105 @@
 # Shanura Cargo Services – Internal Management Portal
 
-A modern, modular web application for Shanura Cargo Services built with .NET 8, Blazor Web App (Interactive Server), Entity Framework Core, and MSSQL Server.
+An internal web portal built for Shanura Cargo Services to manage day-to-day operations including job entries, employee IOU requests, attendance tracking, and invoice management.
 
-## Project Structure (N-Tier)
+Built with .NET 8, Blazor Web App (Interactive Server), Entity Framework Core, and SQLite.
+
+---
+
+## Project Structure
 
 ```
-ShanuraPortal.sln
-├── ShanuraPortal.Core         # Domain Entities (IouRequest, JobLog, AttendanceRecord)
-├── ShanuraPortal.Data         # EF Core DbContext, Services, Migrations
-└── ShanuraPortal.Web          # Blazor Web App UI (Pages, Layout, CSS)
+ShanuraPortal.slnx
+├── ShanuraPortal.Core         # Domain entities
+├── ShanuraPortal.Data         # EF Core DbContext, services, migrations
+└── ShanuraPortal.Web          # Blazor UI – pages, layout, CSS
 ```
+
+---
 
 ## Prerequisites
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or later
-- [SQL Server](https://www.microsoft.com/en-us/sql-server/) (LocalDB, Express, or full)
-- [dotnet-ef CLI tools](https://learn.microsoft.com/ef/core/cli/dotnet) (see below)
-
-## Setup Instructions
-
-### 1. Configure the Database Connection
-
-Open `ShanuraPortal.Web/appsettings.json` and update the connection string:
-
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Server=(localdb)\\mssqllocaldb;Database=ShanuraPortalDb;Trusted_Connection=True;MultipleActiveResultSets=true"
-}
-```
-
-**For a full SQL Server instance**, use:
-```
-Server=YOUR_SERVER_NAME;Database=ShanuraPortalDb;Trusted_Connection=True;
-```
-
-### 2. Install EF Core CLI Tools (one-time)
+- [dotnet-ef CLI tools](https://learn.microsoft.com/ef/core/cli/dotnet)
 
 ```bash
-dotnet tool install --global dotnet-ef --version 8.0.0
+dotnet tool install --global dotnet-ef
 ```
 
-### 3. Create the Database
+---
 
-From the root of the solution, run:
+## Getting Started
+
+### 1. Clone the repository
 
 ```bash
-dotnet ef migrations add InitialCreate --project ShanuraPortal.Data --startup-project ShanuraPortal.Web
+git clone https://github.com/Randive24/shanuraportal.github.io.git
+cd shanuraportal.github.io
+```
+
+### 2. Set up the database
+
+The app uses **SQLite** (file-based, no server needed). The database will be created automatically on first run via EF Core migrations.
+
+If you want to apply migrations manually:
+
+```bash
 dotnet ef database update --project ShanuraPortal.Data --startup-project ShanuraPortal.Web
 ```
 
-> **Note:** The app is also configured to auto-apply migrations on startup (`dbContext.Database.Migrate()`), so if LocalDB is configured correctly, the database will be created automatically when you first run the app.
+The connection string in `ShanuraPortal.Web/appsettings.json` is:
 
-### 4. Run the Application
+```json
+"ConnectionStrings": {
+  "DefaultConnection": "DataSource=shanuraportal.db"
+}
+```
+
+### 3. Run the application
 
 ```bash
 cd ShanuraPortal.Web
 dotnet run
 ```
 
-Then open your browser and navigate to `https://localhost:5001` (or the port shown in the terminal).
+Then open your browser at `http://localhost:5099`.
 
 ---
 
 ## Modules
 
-| Module | URL | Description |
+| Module | Route | Description |
 |---|---|---|
-| Dashboard | `/` | Overview with live stats and quick access cards |
-| IOU / Petty Cash | `/iou` | CRUD for employee IOU requests with status tracking |
+| Dashboard | `/` | Overview with live stats and quick-access cards |
+| IOU / Petty Cash | `/iou` | Employee IOU requests with status tracking |
 | Job Register | `/jobs` | Digital logbook for all cargo job entries |
 | Attendance | `/attendance` | Daily check-in/check-out time tracking |
+| Invoices | `/invoices` | Invoice creation, editing, and print view |
 
 ---
 
-## Adding Future Modules
+## Adding New Modules
 
-1. Add a new entity class to **`ShanuraPortal.Core/Entities/`**
-2. Add a `DbSet<>` property to **`ShanuraPortal.Data/ApplicationDbContext.cs`**
-3. Create a service interface + implementation in **`ShanuraPortal.Data/Services/`**
-4. Register the service in **`ShanuraPortal.Web/Program.cs`**
-5. Create a new Razor page in **`ShanuraPortal.Web/Components/Pages/`**
-6. Add a new EF migration: `dotnet ef migrations add <MigrationName> --project ShanuraPortal.Data --startup-project ShanuraPortal.Web`
-7. Apply the migration: `dotnet ef database update --project ShanuraPortal.Data --startup-project ShanuraPortal.Web`
+1. Add a new entity class to `ShanuraPortal.Core/Entities/`
+2. Add a `DbSet<>` to `ShanuraPortal.Data/ApplicationDbContext.cs`
+3. Create a service interface and implementation in `ShanuraPortal.Data/Services/`
+4. Register the service in `ShanuraPortal.Web/Program.cs`
+5. Create a new Razor page in `ShanuraPortal.Web/Components/Pages/`
+6. Generate and apply the EF migration:
+
+```bash
+dotnet ef migrations add <MigrationName> --project ShanuraPortal.Data --startup-project ShanuraPortal.Web
+dotnet ef database update --project ShanuraPortal.Data --startup-project ShanuraPortal.Web
+```
 
 ---
 
-## Technology Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| UI Framework | Blazor Web App (.NET 8, Interactive Server) |
-| Styling | Vanilla CSS design system (dark mode, Inter font) |
+| Framework | Blazor Web App – .NET 8, Interactive Server |
+| Styling | Vanilla CSS, dark mode, Inter font |
 | Icons | Font Awesome 6 |
-| Database | MS SQL Server |
-| ORM | Entity Framework Core 8 (Code-First) |
-| Architecture | N-Tier (Core / Data / Web) |
+| Database | SQLite (via EF Core – code-first) |
+| Architecture | N-Tier: Core / Data / Web |
